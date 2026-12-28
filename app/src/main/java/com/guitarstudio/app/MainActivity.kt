@@ -286,8 +286,18 @@ class MainActivity : Activity() {
         root.addView(label, params(12))
         val banner = AdView(this)
         banner.adUnitId = "ca-app-pub-3940256099942544/9214589741"
-        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val horizontalPaddingDp = 44
+        val widthDp = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - horizontalPaddingDp)
+            .coerceAtLeast(320)
         banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp))
+        banner.adListener = object : AdListener() {
+            override fun onAdFailedToLoad(error: LoadAdError) {
+                banner.visibility = View.GONE
+            }
+            override fun onAdLoaded() {
+                banner.visibility = View.VISIBLE
+            }
+        }
         root.addView(banner, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(3)
             bottomMargin = dp(8)
@@ -476,8 +486,8 @@ class MainActivity : Activity() {
         ).forEach { (label, icon, action) ->
             bottomNav.addView(navItem(label, icon, action), LinearLayout.LayoutParams(0, dp(64), 1f))
         }
-        root.addView(bottomNav, params(16))
         addTestBanner(root)
+        root.addView(bottomNav, params(16))
         root.addView(text("VERSION 1.1", 10f, 0xFFB9A9D0.toInt()), params(8))
     }
 
