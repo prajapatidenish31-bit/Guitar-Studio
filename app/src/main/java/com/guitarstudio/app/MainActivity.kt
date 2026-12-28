@@ -209,6 +209,10 @@ class MainActivity : Activity() {
         val root = page("PLAY GUITAR")
         root.addView(text("TOUCH THE STRINGS • PLAY YOUR MUSIC", 13f, accent), params(4))
 
+        val hint = text(
+            if (soloMode) "Tap any string at a fret to play a note." else "Choose a chord, then swipe across all 6 strings to strum.",
+            13f, Color.LTGRAY
+        )
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -252,10 +256,6 @@ class MainActivity : Activity() {
         }
         root.addView(board, params(8).apply { height = dp(410) })
 
-        val hint = text(
-            if (soloMode) "Tap any string at a fret to play a note." else "Choose a chord, then swipe across all 6 strings to strum.",
-            13f, Color.LTGRAY
-        )
         root.addView(hint, params(8))
 
         root.addView(text("CHOOSE A CHORD", 16f, accent), params(16))
