@@ -187,22 +187,188 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        val root = page("GUITAR STUDIO", true)
+        val root = page("", true)
+        if (root.childCount > 0) root.removeViewAt(0)
+
+        fun neonCard(label: String, icon: String, colors: IntArray, action: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = "$icon\\n$label"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                isAllCaps = false
+                setPadding(dp(5), dp(10), dp(5), dp(10))
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors
+                ).apply {
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(2), colors.last())
+                }
+                elevation = dp(5).toFloat()
+                setOnClickListener { action() }
+            }
+        }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val settings = TextView(this).apply {
+            text = "⚙"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xCC4012A0.toInt())
+                setStroke(dp(2), 0xFFB35CFF.toInt())
+            }
+            setOnClickListener { showSettings() }
+        }
+        topBar.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val brand = text("GUITAR STUDIO", 19f, accent).apply { setTypeface(null, android.graphics.Typeface.BOLD) }
+        topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val pro = TextView(this).apply {
+            text = "★ PRO"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(0xCC21143B.toInt())
+                setStroke(dp(2), accent)
+            }
+            setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener {
+                Toast.makeText(this@MainActivity, "More features coming soon.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        topBar.addView(pro, LinearLayout.LayoutParams(dp(78), dp(42)))
+        root.addView(topBar, params(0))
+
         val logo = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_guitar)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         }
-        root.addView(logo, LinearLayout.LayoutParams(dp(142), dp(142)).apply {
+        root.addView(logo, LinearLayout.LayoutParams(dp(112), dp(112)).apply {
             gravity = Gravity.CENTER
-            topMargin = dp(8)
+            topMargin = dp(6)
         })
-        root.addView(text("PLAY  •  LEARN  •  CREATE", 12f, accent), params(5))
-        root.addView(text("Your sound. Your stage. Your guitar.", 16f), params(24))
-        root.addView(button("🎸   PLAY GUITAR") { showGuitar() }, params(22))
-        root.addView(button("♫   SONG PLAYER") { showSongPlayer() }, params(12))
-        root.addView(button("✦   ADVANCED STUDIO") { showAdvancedStudio() }, params(12))
-        root.addView(button("⚙   SETTINGS & PRIVACY") { showSettings() }, params(12))
-        root.addView(text("Version 1.1", 12f, Color.LTGRAY), params(28))
+        root.addView(text("Guitar Studio", 32f, Color.WHITE).apply {
+            setTypeface(null, android.graphics.Typeface.BOLD_ITALIC)
+        }, params(0))
+        root.addView(text("★  PLAY  •  LEARN  •  CREATE  ★", 13f, accent), params(2))
+        root.addView(text("Your sound. Your stage. Your guitar.", 14f, Color.LTGRAY), params(5))
+
+        val play = TextView(this).apply {
+            text = "▶     PLAY GUITAR"
+            textSize = 23f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF651BDB.toInt(), 0xFF9C27FF.toInt(), 0xFF4512A8.toInt())
+            ).apply {
+                cornerRadius = dp(32).toFloat()
+                setStroke(dp(3), accent)
+            }
+            elevation = dp(8).toFloat()
+            setOnClickListener { showGuitar() }
+        }
+        root.addView(play, LinearLayout.LayoutParams(-1, dp(76)).apply {
+            topMargin = dp(20)
+            bottomMargin = dp(14)
+        })
+
+        fun addTileRow(items: List<Triple<String, String, () -> Unit>>, colors: IntArray) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            items.forEach { (label, icon, action) ->
+                row.addView(neonCard(label, icon, colors, action),
+                    LinearLayout.LayoutParams(0, dp(112), 1f).apply {
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    })
+            }
+            root.addView(row, params(3))
+        }
+
+        addTileRow(
+            listOf(
+                Triple("Chord Mode", "♬", { soloMode = false; showGuitar() }),
+                Triple("Solo Mode", "♫", { soloMode = true; showGuitar() }),
+                Triple("Guitar Lessons", "♜", {
+                    AlertDialog.Builder(this).setTitle("Guitar Lessons")
+                        .setMessage("Guitar lessons are being prepared for a future update.")
+                        .setPositiveButton("OK", null).show()
+                })
+            ),
+            intArrayOf(0xFF4010A0.toInt(), 0xFF7418D9.toInt(), 0xFFCA66FF.toInt())
+        )
+        addTileRow(
+            listOf(
+                Triple("Advanced Studio", "🎚", { showAdvancedStudio() }),
+                Triple("Tuner", "♩", { showAdvancedStudio() }),
+                Triple("Metronome", "⏱", { showAdvancedStudio() })
+            ),
+            intArrayOf(0xFF075D9B.toInt(), 0xFF123E91.toInt(), 0xFF35D8FF.toInt())
+        )
+
+        val songBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF190A35.toInt(), 0xFF4C087F.toInt(), 0xFF160A35.toInt())
+            ).apply {
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(2), 0xFFB64CFF.toInt())
+            }
+            setOnClickListener { showSongPlayer() }
+        }
+        songBanner.addView(text("🎙", 34f, accent), LinearLayout.LayoutParams(dp(54), dp(58)))
+        val songText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        songText.addView(text("YOUR MUSIC STUDIO", 17f, accent).apply {
+            gravity = Gravity.START
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        songText.addView(text("Play • Choose Songs • Enjoy", 12f, Color.WHITE).apply { gravity = Gravity.START })
+        songBanner.addView(songText, LinearLayout.LayoutParams(0, -2, 1f))
+        songBanner.addView(text("❯", 26f, accent), LinearLayout.LayoutParams(dp(32), dp(48)))
+        root.addView(songBanner, params(14))
+
+        val bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadii = floatArrayOf(dp(20).toFloat(), dp(20).toFloat(), dp(20).toFloat(), dp(20).toFloat(), 0f, 0f, 0f, 0f)
+                setColor(0xEE16072C.toInt())
+                setStroke(dp(1), 0xFF7028C9.toInt())
+            }
+        }
+        fun navItem(label: String, icon: String, action: () -> Unit) =
+            TextView(this).apply {
+                text = "$icon\\n$label"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(if (label == "Home") accent else 0xFFD7C7F3.toInt())
+                setPadding(0, dp(5), 0, dp(5))
+                setOnClickListener { action() }
+            }
+        listOf(
+            Triple("Home", "⌂", { showHome() }),
+            Triple("Songs", "♫", { showSongPlayer() }),
+            Triple("Studio", "▥", { showAdvancedStudio() }),
+            Triple("Settings", "⚙", { showSettings() })
+        ).forEach { (label, icon, action) ->
+            bottomNav.addView(navItem(label, icon, action), LinearLayout.LayoutParams(0, dp(64), 1f))
+        }
+        root.addView(bottomNav, params(16))
+        root.addView(text("VERSION 1.1", 10f, 0xFFB9A9D0.toInt()), params(8))
     }
 
     private fun showGuitar() {
