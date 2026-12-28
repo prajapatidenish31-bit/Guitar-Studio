@@ -36,9 +36,9 @@ class MainActivity : Activity() {
     @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
 
-    private val bg = Color.rgb(10, 15, 27)
-    private val panel = Color.rgb(25, 35, 54)
-    private val accent = Color.rgb(67, 226, 177)
+    private val bg = Color.rgb(9, 7, 22)
+    private val panel = Color.rgb(29, 17, 52)
+    private val accent = Color.rgb(255, 190, 62)
 
     private val openStrings = listOf(82.41, 110.0, 146.83, 196.0, 246.94, 329.63)
     private val chords = linkedMapOf(
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         setTextColor(Color.WHITE)
         isAllCaps = false
         setPadding(dp(12), dp(12), dp(12), dp(12))
-        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(31, 125, 105))
+        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(112, 54, 220))
         setOnClickListener { action() }
     }
 
@@ -116,9 +116,17 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        val root = page("🎸  GUITAR STUDIO", true)
-        root.addView(text("PLAY • LEARN • CREATE", 12f, accent), params(5))
-        root.addView(text("Your guitar, right on your phone.", 16f), params(24))
+        val root = page("GUITAR STUDIO", true)
+        val logo = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_guitar)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        root.addView(logo, LinearLayout.LayoutParams(dp(142), dp(142)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(8)
+        })
+        root.addView(text("PLAY  •  LEARN  •  CREATE", 12f, accent), params(5))
+        root.addView(text("Your sound. Your stage. Your guitar.", 16f), params(24))
         root.addView(button("🎸   PLAY GUITAR") { showGuitar() }, params(22))
         root.addView(button("♫   SONG PLAYER") { showSongPlayer() }, params(12))
         root.addView(button("⚙   SETTINGS & PRIVACY") { showSettings() }, params(12))
@@ -297,14 +305,14 @@ class MainActivity : Activity() {
         context: android.content.Context,
         private val onStringTap: (Int, Int) -> Unit
     ) : View(context) {
-        private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(91, 55, 34) }
+        private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(76, 39, 104) }
         private val fretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(205, 211, 218); strokeWidth = 3f
+            color = Color.rgb(255, 190, 62); strokeWidth = 3f
         }
         private val stringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(225, 224, 207); strokeWidth = 2.5f
+            color = Color.rgb(238, 225, 255); strokeWidth = 2.5f
         }
-        private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(225, 190, 112) }
+        private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 190, 62) }
         private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textSize = 30f; textAlign = Paint.Align.CENTER
         }
