@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private var testInterstitialAd: InterstitialAd? = null
     private var testAppOpenAd: AppOpenAd? = null
     private var appOpenShown = false
+    private var currentScreen = "HOME"
     private var fullScreenAdShowing = false
     @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
@@ -123,6 +124,7 @@ class MainActivity : Activity() {
     ).apply { topMargin = dp(top) }
 
     private fun page(title: String, withVideo: Boolean = false): LinearLayout {
+        currentScreen = if (title.isBlank()) "HOME" else title
         val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
         if (withVideo) {
             val texture = TextureView(this)
@@ -773,6 +775,16 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle(items[which]).setMessage(message)
                 .setPositiveButton("CLOSE", null).show()
         }.setNegativeButton("CLOSE", null).show()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (currentScreen != "HOME") {
+            stopTone()
+            showHome()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     override fun onPause() {
