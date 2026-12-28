@@ -39,7 +39,6 @@ class MainActivity : Activity() {
     private val bg = Color.rgb(10, 15, 27)
     private val panel = Color.rgb(25, 35, 54)
     private val accent = Color.rgb(67, 226, 177)
-    private val videoUrl = "https://drive.google.com/uc?export=download&id=1tvecTN8dcyYWhlW0ij_oRjsrYl9lozj2"
 
     private val openStrings = listOf(82.41, 110.0, 146.83, 196.0, 246.94, 329.63)
     private val chords = linkedMapOf(
@@ -96,7 +95,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Background video load nahi hua. Video link access check karna hoga.", Toast.LENGTH_LONG).show()
                 true
             }
-            try { video.setVideoURI(Uri.parse(videoUrl)) } catch (_: Exception) { }
+            try { video.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.home_background}")) } catch (_: Exception) { }
         } else {
             videoView?.stopPlayback()
             videoView = null
