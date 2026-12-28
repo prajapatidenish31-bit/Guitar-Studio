@@ -21,7 +21,6 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.appopen.AppOpenAd
-import com.google.android.gms.ads.appopen.AppOpenAdLoadCallback
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.AdError
 import android.net.Uri
@@ -254,7 +253,7 @@ class MainActivity : Activity() {
             this,
             "ca-app-pub-3940256099942544/9257395921",
             AdRequest.Builder().build(),
-            object : AppOpenAdLoadCallback() {
+            object : AppOpenAd.AppOpenAdLoadCallback() {
                 override fun onAdLoaded(ad: AppOpenAd) {
                     testAppOpenAd = ad
                     if (!appOpenShown && !isFinishing && !isDestroyed) {
