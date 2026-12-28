@@ -44,6 +44,8 @@ class MainActivity : Activity() {
     @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
     private var electricMode = false
+    private var soloMode = true
+    private var fretCount = 22
     private var distortionOn = false
     private var echoOn = false
     private var metronomeBpm = 100
@@ -204,14 +206,41 @@ class MainActivity : Activity() {
 
     private fun showGuitar() {
         val root = page("PLAY GUITAR")
-        root.addView(text("Touch any string and move across the frets.", 14f, Color.LTGRAY), params(8))
-        val board = GuitarBoard(this) { stringIndex, fret ->
-            val frequency = openStrings[stringIndex] * 2.0.pow(fret / 12.0)
-            playNotes(listOf(frequency), 850)
+        root.addView(text("22-FRET PLAYING BOARD", 14f, Color.LTGRAY), params(8))
+        val modeButton = button(if (soloMode) "MODE: SOLO" else "MODE: CHORD") { }
+        val scaleButton = button("FRETBOARD: $fretCount FRETS") { }
+        val board = GuitarBoard(this, fretCount) { stringIndex, fret ->
+            if (soloMode) {
+                val frequency = openStrings[stringIndex] * 2.0.pow(fret / 12.0)
+                playNotes(listOf(frequency), 850)
+            } else {
+                val names = listOf("Em", "G", "C", "D", "Am", "E", "A", "Dm", "F", "A7", "G7", "Cmaj7")
+                val name = names[fret % names.size]
+                val notes = chords[name] ?: when (name) {
+                    "Dm" -> listOf(73.42, 110.0, 146.83, 220.0)
+                    "F" -> listOf(87.31, 130.81, 174.61, 220.0, 261.63)
+                    "A7" -> listOf(110.0, 138.59, 164.81, 196.0, 277.18)
+                    "G7" -> listOf(98.0, 123.47, 146.83, 196.0, 246.94, 392.0)
+                    else -> listOf(65.41, 130.81, 164.81, 196.0, 246.94)
+                }
+                playNotes(notes, 1100)
+            }
         }
-        root.addView(board, params(20).apply { height = dp(330) })
+        modeButton.setOnClickListener {
+            soloMode = !soloMode
+            modeButton.text = if (soloMode) "MODE: SOLO" else "MODE: CHORD"
+        }
+        scaleButton.setOnClickListener {
+            fretCount = if (fretCount == 22) 12 else 22
+            board.setFretCount(fretCount)
+            scaleButton.text = "FRETBOARD: $fretCount FRETS"
+        }
+        root.addView(modeButton, params(10))
+        root.addView(scaleButton, params(6))
+        root.addView(board, params(12).apply { height = dp(370) })
 
-        root.addView(text("QUICK CHORDS", 17f, accent), params(24))
+        root.addView(text(if (soloMode) "SOLO MODE: Tap a string and fret." else "CHORD MODE: Tap a fret position to play a chord.", 13f, Color.LTGRAY), params(8))
+        root.addView(text("QUICK CHORDS", 17f, accent), params(18))
         val rows = listOf(listOf("Em", "G", "C", "D"), listOf("Am", "E", "A"))
         rows.forEach { names ->
             val row = LinearLayout(this).apply {
@@ -226,7 +255,6 @@ class MainActivity : Activity() {
             }
             root.addView(row, params(5))
         }
-        root.addView(text("Tip: string ko fret ke paas tap karo. Chords ek saath bajenge.", 13f, Color.LTGRAY), params(14))
         root.addView(button("✦  ADVANCED STUDIO") { showAdvancedStudio() }, params(12))
         root.addView(button("←  BACK HOME") { showHome() }, params(22))
     }
@@ -458,8 +486,13 @@ class MainActivity : Activity() {
 
     private class GuitarBoard(
         context: android.content.Context,
+        private var fretCount: Int,
         private val onStringTap: (Int, Int) -> Unit
     ) : View(context) {
+        fun setFretCount(count: Int) {
+            fretCount = count.coerceIn(12, 22)
+            invalidate()
+        }
         private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(76, 39, 104) }
         private val fretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(255, 190, 62); strokeWidth = 3f
@@ -481,8 +514,9 @@ class MainActivity : Activity() {
             val bottom = height * 0.88f
             boardRect.set(left, top, right, bottom)
             canvas.drawRoundRect(boardRect, 22f, 22f, wood)
-            for (fret in 0..5) {
-                val x = left + (right - left) * fret / 5f
+            for (fret in 0..fretCount) {
+                val x = left + (right - left) * fret / fretCount.toFloat()
+                fretPaint.strokeWidth = if (fret == 0) 5f else 1.5f
                 canvas.drawLine(x, top, x, bottom, fretPaint)
             }
             for (s in 0..5) {
@@ -490,9 +524,9 @@ class MainActivity : Activity() {
                 stringPaint.strokeWidth = 1.5f + s * 0.45f
                 canvas.drawLine(left, y, right, y, stringPaint)
             }
-            listOf(1, 3, 5).forEach { fret ->
-                val x = left + (right - left) * (fret - 0.5f) / 5f
-                canvas.drawCircle(x, (top + bottom) / 2f, 7f, markerPaint)
+            listOf(3, 5, 7, 9, 12, 15, 17, 19, 21).filter { it <= fretCount }.forEach { fret ->
+                val x = left + (right - left) * (fret - 0.5f) / fretCount.toFloat()
+                canvas.drawCircle(x, (top + bottom) / 2f, 5f, markerPaint)
             }
             canvas.drawText("TAP A STRING", width / 2f, height * 0.97f, labelPaint.apply { textSize = 25f })
         }
@@ -505,7 +539,7 @@ class MainActivity : Activity() {
                 val bottom = height * 0.88f
                 if (event.x in left..right && event.y in top..bottom) {
                     val stringIndex = (((event.y - top) / (bottom - top)) * 6).toInt().coerceIn(0, 5)
-                    val fret = (((event.x - left) / (right - left)) * 5).toInt().coerceIn(0, 5)
+                    val fret = (((event.x - left) / (right - left)) * fretCount).toInt().coerceIn(0, fretCount)
                     if (event.action == MotionEvent.ACTION_UP) onStringTap(stringIndex, fret)
                     return true
                 }
