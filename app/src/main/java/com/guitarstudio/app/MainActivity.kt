@@ -556,7 +556,7 @@ class MainActivity : Activity() {
         }
 
         root.addView(button("MORE SOUND & TUNING OPTIONS") { showAdvancedStudio() }, params(14))
-        root.addView(button("←  BACK HOME") { showHome() }, params(10))
+
     }
 
     private fun showAdvancedStudio() {
