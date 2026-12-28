@@ -13,6 +13,17 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.appopen.AppOpenAd
+import com.google.android.gms.ads.appopen.AppOpenAdLoadCallback
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.AdError
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -41,6 +52,10 @@ class MainActivity : Activity() {
     private var selectedSong: Uri? = null
     private var videoTexture: TextureView? = null
     private var backgroundPlayer: MediaPlayer? = null
+    private var testInterstitialAd: InterstitialAd? = null
+    private var testAppOpenAd: AppOpenAd? = null
+    private var appOpenShown = false
+    private var fullScreenAdShowing = false
     @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
     private var electricMode = false
@@ -78,6 +93,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showHome()
+        MobileAds.initialize(this) {
+            loadTestInterstitial()
+            loadTestAppOpen()
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -186,6 +205,97 @@ class MainActivity : Activity() {
         backgroundPlayer = null
     }
 
+    // Google-provided demo ad units are used ONLY for development testing.
+    private fun loadTestInterstitial() {
+        InterstitialAd.load(
+            this,
+            "ca-app-pub-3940256099942544/1033173712",
+            AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    testInterstitialAd = ad
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    testInterstitialAd = null
+                }
+            }
+        )
+    }
+
+    private fun openScreenWithTestInterstitial(action: () -> Unit) {
+        val ad = testInterstitialAd
+        if (ad == null || fullScreenAdShowing) {
+            action()
+            if (ad == null) loadTestInterstitial()
+            return
+        }
+        testInterstitialAd = null
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                fullScreenAdShowing = true
+            }
+            override fun onAdDismissedFullScreenContent() {
+                fullScreenAdShowing = false
+                action()
+                loadTestInterstitial()
+            }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                fullScreenAdShowing = false
+                action()
+                loadTestInterstitial()
+            }
+        }
+        ad.show(this)
+    }
+
+    private fun loadTestAppOpen() {
+        if (appOpenShown || testAppOpenAd != null) return
+        AppOpenAd.load(
+            this,
+            "ca-app-pub-3940256099942544/9257395921",
+            AdRequest.Builder().build(),
+            object : AppOpenAdLoadCallback() {
+                override fun onAdLoaded(ad: AppOpenAd) {
+                    testAppOpenAd = ad
+                    if (!appOpenShown && !isFinishing && !isDestroyed) {
+                        appOpenShown = true
+                        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                            override fun onAdShowedFullScreenContent() {
+                                fullScreenAdShowing = true
+                            }
+                            override fun onAdDismissedFullScreenContent() {
+                                fullScreenAdShowing = false
+                                testAppOpenAd = null
+                            }
+                            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                                fullScreenAdShowing = false
+                                testAppOpenAd = null
+                            }
+                        }
+                        ad.show(this@MainActivity)
+                    }
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    testAppOpenAd = null
+                }
+            }
+        )
+    }
+
+    private fun addTestBanner(root: LinearLayout) {
+        val label = text("ADVERTISEMENT • TEST", 10f, Color.LTGRAY)
+        root.addView(label, params(12))
+        val banner = AdView(this)
+        banner.adUnitId = "ca-app-pub-3940256099942544/9214589741"
+        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp))
+        root.addView(banner, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(3)
+            bottomMargin = dp(8)
+        })
+        banner.loadAd(AdRequest.Builder().build())
+    }
+
     private fun showHome() {
         val root = page("", true)
         if (root.childCount > 0) root.removeViewAt(0)
@@ -274,7 +384,7 @@ class MainActivity : Activity() {
                 setStroke(dp(3), accent)
             }
             elevation = dp(8).toFloat()
-            setOnClickListener { showGuitar() }
+            setOnClickListener { openScreenWithTestInterstitial { showGuitar() } }
         }
         root.addView(play, LinearLayout.LayoutParams(-1, dp(76)).apply {
             topMargin = dp(20)
@@ -297,8 +407,8 @@ class MainActivity : Activity() {
 
         addTileRow(
             listOf(
-                Triple("Chord Mode", "♬", { soloMode = false; showGuitar() }),
-                Triple("Solo Mode", "♫", { soloMode = true; showGuitar() }),
+                Triple("Chord Mode", "♬", { soloMode = false; openScreenWithTestInterstitial { showGuitar() } }),
+                Triple("Solo Mode", "♫", { soloMode = true; openScreenWithTestInterstitial { showGuitar() } }),
                 Triple("Guitar Lessons", "♜", {
                     AlertDialog.Builder(this).setTitle("Guitar Lessons")
                         .setMessage("Guitar lessons are being prepared for a future update.")
@@ -309,7 +419,7 @@ class MainActivity : Activity() {
         )
         addTileRow(
             listOf(
-                Triple("Advanced Studio", "🎚", { showAdvancedStudio() }),
+                Triple("Advanced Studio", "🎚", { openScreenWithTestInterstitial { showAdvancedStudio() } }),
                 Triple("Tuner", "♩", { showAdvancedStudio() }),
                 Triple("Metronome", "⏱", { showAdvancedStudio() })
             ),
@@ -327,7 +437,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(18).toFloat()
                 setStroke(dp(2), 0xFFB64CFF.toInt())
             }
-            setOnClickListener { showSongPlayer() }
+            setOnClickListener { openScreenWithTestInterstitial { showSongPlayer() } }
         }
         songBanner.addView(text("🎙", 34f, accent), LinearLayout.LayoutParams(dp(54), dp(58)))
         val songText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -368,6 +478,7 @@ class MainActivity : Activity() {
             bottomNav.addView(navItem(label, icon, action), LinearLayout.LayoutParams(0, dp(64), 1f))
         }
         root.addView(bottomNav, params(16))
+        addTestBanner(root)
         root.addView(text("VERSION 1.1", 10f, 0xFFB9A9D0.toInt()), params(8))
     }
 
