@@ -15,6 +15,8 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
@@ -32,6 +34,7 @@ import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.tanh
 
 class MainActivity : Activity() {
     private var player: MediaPlayer? = null
@@ -40,6 +43,19 @@ class MainActivity : Activity() {
     private var backgroundPlayer: MediaPlayer? = null
     @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
+    private var electricMode = false
+    private var distortionOn = false
+    private var echoOn = false
+    private var metronomeBpm = 100
+    private var metronomeRunning = false
+    private val metronomeHandler = Handler(Looper.getMainLooper())
+    private val metronomeTick = object : Runnable {
+        override fun run() {
+            if (!metronomeRunning) return
+            playNotes(listOf(880.0), 75, electric = true)
+            metronomeHandler.postDelayed(this, 60000L / metronomeBpm)
+        }
+    }
 
     private val bg = Color.rgb(9, 7, 22)
     private val panel = Color.rgb(29, 17, 52)
@@ -181,6 +197,7 @@ class MainActivity : Activity() {
         root.addView(text("Your sound. Your stage. Your guitar.", 16f), params(24))
         root.addView(button("🎸   PLAY GUITAR") { showGuitar() }, params(22))
         root.addView(button("♫   SONG PLAYER") { showSongPlayer() }, params(12))
+        root.addView(button("✦   ADVANCED STUDIO") { showAdvancedStudio() }, params(12))
         root.addView(button("⚙   SETTINGS & PRIVACY") { showSettings() }, params(12))
         root.addView(text("Version 1.1", 12f, Color.LTGRAY), params(28))
     }
@@ -210,7 +227,82 @@ class MainActivity : Activity() {
             root.addView(row, params(5))
         }
         root.addView(text("Tip: string ko fret ke paas tap karo. Chords ek saath bajenge.", 13f, Color.LTGRAY), params(14))
+        root.addView(button("✦  ADVANCED STUDIO") { showAdvancedStudio() }, params(12))
         root.addView(button("←  BACK HOME") { showHome() }, params(22))
+    }
+
+    private fun showAdvancedStudio() {
+        val root = page("ADVANCED STUDIO")
+        root.addView(text("ACOUSTIC + ELECTRIC GUITAR", 13f, accent), params(8))
+        root.addView(text("Choose a sound profile. These are synthesized guitar tones.", 13f, Color.LTGRAY), params(5))
+        val soundButton = button(if (electricMode) "⚡ ELECTRIC MODE" else "♫ ACOUSTIC MODE") { }
+        soundButton.setOnClickListener {
+            electricMode = !electricMode
+            soundButton.text = if (electricMode) "⚡ ELECTRIC MODE" else "♫ ACOUSTIC MODE"
+        }
+        root.addView(soundButton, params(14))
+        val distortionButton = button("DISTORTION: OFF") { }
+        distortionButton.setOnClickListener {
+            distortionOn = !distortionOn
+            distortionButton.text = "DISTORTION: " + if (distortionOn) "ON" else "OFF"
+        }
+        root.addView(distortionButton, params(8))
+        val echoButton = button("ECHO: OFF") { }
+        echoButton.setOnClickListener {
+            echoOn = !echoOn
+            echoButton.text = "ECHO: " + if (echoOn) "ON" else "OFF"
+        }
+        root.addView(echoButton, params(8))
+
+        root.addView(text("CHORD LIBRARY", 18f, accent), params(22))
+        val advancedChords = linkedMapOf(
+            "Em" to chords["Em"]!!, "G" to chords["G"]!!, "C" to chords["C"]!!, "D" to chords["D"]!!,
+            "Am" to chords["Am"]!!, "E" to chords["E"]!!, "A" to chords["A"]!!,
+            "Dm" to listOf(73.42, 110.0, 146.83, 220.0),
+            "F" to listOf(87.31, 130.81, 174.61, 220.0, 261.63),
+            "A7" to listOf(110.0, 138.59, 164.81, 196.0, 277.18),
+            "G7" to listOf(98.0, 123.47, 146.83, 196.0, 246.94, 392.0),
+            "Cmaj7" to listOf(65.41, 130.81, 164.81, 196.0, 246.94)
+        )
+        advancedChords.keys.chunked(3).forEach { names ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            names.forEach { name ->
+                row.addView(button(name) { playNotes(advancedChords[name]!!, 1300) },
+                    LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            root.addView(row, params(4))
+        }
+
+        root.addView(text("TUNING REFERENCE", 18f, accent), params(22))
+        root.addView(text("Play a reference note and tune the matching string by ear.", 13f, Color.LTGRAY), params(5))
+        val tuningNames = listOf("E2" to 82.41, "A2" to 110.0, "D3" to 146.83, "G3" to 196.0, "B3" to 246.94, "E4" to 329.63)
+        tuningNames.chunked(3).forEach { notes ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            notes.forEach { (name, hz) ->
+                row.addView(button(name) { playNotes(listOf(hz), 1600, electric = false) },
+                    LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            root.addView(row, params(4))
+        }
+
+        root.addView(text("METRONOME", 18f, accent), params(22))
+        val bpmLabel = text("Tempo: $metronomeBpm BPM", 15f)
+        root.addView(bpmLabel, params(5))
+        val tempoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        tempoRow.addView(button("−") { metronomeBpm = (metronomeBpm - 5).coerceAtLeast(40); bpmLabel.text = "Tempo: $metronomeBpm BPM" },
+            LinearLayout.LayoutParams(0, dp(52), 1f))
+        tempoRow.addView(button("+") { metronomeBpm = (metronomeBpm + 5).coerceAtMost(220); bpmLabel.text = "Tempo: $metronomeBpm BPM" },
+            LinearLayout.LayoutParams(0, dp(52), 1f))
+        root.addView(tempoRow, params(6))
+        val metronomeButton = button(if (metronomeRunning) "STOP METRONOME" else "START METRONOME") { }
+        metronomeButton.setOnClickListener {
+            metronomeRunning = !metronomeRunning
+            if (metronomeRunning) metronomeHandler.post(metronomeTick)
+            else metronomeHandler.removeCallbacks(metronomeTick)
+            metronomeButton.text = if (metronomeRunning) "STOP METRONOME" else "START METRONOME"
+        }
+        root.addView(metronomeButton, params(8))
+        root.addView(button("←  BACK HOME") { showHome() }, params(24))
     }
 
     private fun showSongPlayer() {
@@ -271,7 +363,7 @@ class MainActivity : Activity() {
         player = null
     }
 
-    private fun playNotes(frequencies: List<Double>, durationMs: Int) {
+    private fun playNotes(frequencies: List<Double>, durationMs: Int, electric: Boolean = electricMode) {
         if (frequencies.isEmpty()) return
         stopTone()
         playingTone.set(true)
@@ -282,16 +374,27 @@ class MainActivity : Activity() {
             val peak = frequencies.size.coerceAtLeast(1).toDouble()
             for (i in samples.indices) {
                 val t = i.toDouble() / sampleRate
-                val decay = kotlin.math.exp(-3.8 * i.toDouble() / count)
+                val decayRate = if (electric) 1.7 else 3.8
+                val decay = kotlin.math.exp(-decayRate * i.toDouble() / count)
                 var wave = 0.0
                 frequencies.forEach { frequency ->
-                    wave += sin(2 * PI * frequency * t) +
-                        0.48 * sin(2 * PI * frequency * 2.01 * t) +
-                        0.22 * sin(2 * PI * frequency * 3.9 * t) +
-                        0.10 * sin(2 * PI * frequency * 5.4 * t)
+                    val fundamental = sin(2 * PI * frequency * t)
+                    val harmonics = if (electric) {
+                        0.72 * sin(2 * PI * frequency * 2.01 * t) +
+                            0.42 * sin(2 * PI * frequency * 3.9 * t) +
+                            0.24 * sin(2 * PI * frequency * 5.4 * t)
+                    } else {
+                        0.34 * sin(2 * PI * frequency * 2.01 * t) +
+                            0.12 * sin(2 * PI * frequency * 3.9 * t) +
+                            0.04 * sin(2 * PI * frequency * 5.4 * t)
+                    }
+                    var voice = fundamental + harmonics
+                    if (echoOn && t > 0.13) voice += 0.28 * sin(2 * PI * frequency * (t - 0.13))
+                    wave += voice
                 }
-                samples[i] = ((wave / peak) * decay * 10500).toInt()
-                    .coerceIn(-32768, 32767).toShort()
+                var output = (wave / peak) * decay
+                if (distortionOn && electric) output = tanh(output * 2.8)
+                samples[i] = (output * 10500).toInt().coerceIn(-32768, 32767).toShort()
             }
             try {
                 val track = AudioTrack.Builder()
