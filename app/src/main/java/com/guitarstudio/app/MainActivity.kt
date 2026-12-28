@@ -3,7 +3,10 @@ package com.guitarstudio.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -11,28 +14,42 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import android.widget.VideoView
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.sin
 
 class MainActivity : Activity() {
     private var player: MediaPlayer? = null
     private var selectedSong: Uri? = null
-    private var audioTrack: AudioTrack? = null
+    private var videoView: VideoView? = null
+    @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
-    private val bg = Color.rgb(13, 18, 30)
-    private val panel = Color.rgb(25, 34, 52)
-    private val accent = Color.rgb(71, 211, 170)
-    private val notes = listOf(
-        "E  •  82 Hz" to 82.41, "A  •  110 Hz" to 110.0,
-        "D  •  147 Hz" to 146.83, "G  •  196 Hz" to 196.0,
-        "B  •  247 Hz" to 246.94, "e  •  330 Hz" to 329.63
+
+    private val bg = Color.rgb(10, 15, 27)
+    private val panel = Color.rgb(25, 35, 54)
+    private val accent = Color.rgb(67, 226, 177)
+    private val videoUrl = "https://drive.google.com/uc?export=download&id=1tvecTN8dcyYWhlW0ij_oRjsrYl9lozj2"
+
+    private val openStrings = listOf(82.41, 110.0, 146.83, 196.0, 246.94, 329.63)
+    private val chords = linkedMapOf(
+        "Em" to listOf(82.41, 123.47, 164.81, 196.0, 246.94, 329.63),
+        "G" to listOf(98.0, 123.47, 146.83, 196.0, 246.94, 392.0),
+        "C" to listOf(65.41, 130.81, 164.81, 196.0, 261.63),
+        "D" to listOf(73.42, 110.0, 146.83, 220.0),
+        "Am" to listOf(110.0, 130.81, 164.81, 220.0, 261.63),
+        "E" to listOf(82.41, 123.47, 164.81, 207.65, 246.94, 329.63),
+        "A" to listOf(110.0, 138.59, 164.81, 220.0, 277.18)
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,71 +57,110 @@ class MainActivity : Activity() {
         showHome()
     }
 
-    private fun showHome() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 28, 22, 28)
-        }
-        scroll.addView(root)
-        setContentView(scroll)
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-        val brand = TextView(this).apply {
-            text = "🎸  GUITAR STUDIO"
-            textSize = 25f
-            setTextColor(Color.WHITE)
+    private fun text(value: String, size: Float, color: Int = Color.WHITE) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
             gravity = Gravity.CENTER
         }
-        root.addView(brand, matchWrap())
-        root.addView(label("PLAY • CREATE • ENJOY", 12f, accent), topSpace(8))
-        root.addView(cardTitle("MANUAL GUITAR"), topSpace(28))
-        root.addView(label("Tap a string to play its note.", 14f, Color.LTGRAY), topSpace(5))
 
-        notes.forEachIndexed { index, pair ->
-            val b = Button(this).apply {
-                text = "STRING ${index + 1}     ${pair.first}"
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                setBackgroundTintList(android.content.res.ColorStateList.valueOf(panel))
-                setOnClickListener { playNote(pair.second) }
-            }
-            root.addView(b, topSpace(8))
-        }
-
-        root.addView(cardTitle("SONG PLAYER"), topSpace(28))
-        root.addView(label("Choose an audio file from your phone. Playback stays on your device.", 14f, Color.LTGRAY), topSpace(5))
-        root.addView(actionButton("CHOOSE SONG") { chooseSong() }, topSpace(12))
-        root.addView(actionButton("PLAY / PAUSE") { toggleSong() }, topSpace(8))
-        root.addView(actionButton("STOP SONG") { stopSong() }, topSpace(8))
-
-        root.addView(actionButton("SETTINGS & PRIVACY") { showSettings() }, topSpace(28))
-        root.addView(label("Version 1.0  •  No account required", 12f, Color.GRAY), topSpace(18))
-    }
-
-    private fun label(value: String, size: Float, color: Int) = TextView(this).apply {
+    private fun button(value: String, action: () -> Unit) = Button(this).apply {
         text = value
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-    }
-
-    private fun cardTitle(value: String) = TextView(this).apply {
-        text = value
-        textSize = 18f
-        setTextColor(accent)
-        gravity = Gravity.CENTER
-    }
-
-    private fun actionButton(value: String, action: () -> Unit) = Button(this).apply {
-        text = value
+        textSize = 15f
         setTextColor(Color.WHITE)
-        setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(32, 123, 105)))
+        isAllCaps = false
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(31, 125, 105))
         setOnClickListener { action() }
     }
 
-    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
-    private fun topSpace(dp: Int) = LinearLayout.LayoutParams(-1, -2).apply {
-        topMargin = (dp * resources.displayMetrics.density).toInt()
+    private fun params(top: Int = 10) = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = dp(top) }
+
+    private fun page(title: String, withVideo: Boolean = false): LinearLayout {
+        val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
+        if (withVideo) {
+            val video = VideoView(this)
+            videoView = video
+            frame.addView(video, FrameLayout.LayoutParams(-1, -1))
+            video.setOnPreparedListener { media ->
+                media.isLooping = true
+                media.setVolume(0f, 0f)
+                media.start()
+            }
+            video.setOnErrorListener { _, _, _ ->
+                Toast.makeText(this, "Background video load nahi hua. Video link access check karna hoga.", Toast.LENGTH_LONG).show()
+                true
+            }
+            try { video.setVideoURI(Uri.parse(videoUrl)) } catch (_: Exception) { }
+        } else {
+            videoView?.stopPlayback()
+            videoView = null
+        }
+
+        val shade = View(this).apply { setBackgroundColor(0x99070D18.toInt()) }
+        if (withVideo) frame.addView(shade, FrameLayout.LayoutParams(-1, -1))
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(26), dp(22), dp(28))
+        }
+        scroll.addView(content)
+        frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        setContentView(frame)
+        content.addView(text(title, 25f), params(0))
+        return content
+    }
+
+    private fun showHome() {
+        val root = page("🎸  GUITAR STUDIO", true)
+        root.addView(text("PLAY • LEARN • CREATE", 12f, accent), params(5))
+        root.addView(text("Your guitar, right on your phone.", 16f), params(24))
+        root.addView(button("🎸   PLAY GUITAR") { showGuitar() }, params(22))
+        root.addView(button("♫   SONG PLAYER") { showSongPlayer() }, params(12))
+        root.addView(button("⚙   SETTINGS & PRIVACY") { showSettings() }, params(12))
+        root.addView(text("Version 1.1", 12f, Color.LTGRAY), params(28))
+    }
+
+    private fun showGuitar() {
+        val root = page("PLAY GUITAR")
+        root.addView(text("Touch any string and move across the frets.", 14f, Color.LTGRAY), params(8))
+        val board = GuitarBoard(this) { stringIndex, fret ->
+            val frequency = openStrings[stringIndex] * 2.0.pow(fret / 12.0)
+            playNotes(listOf(frequency), 850)
+        }
+        root.addView(board, params(20).apply { height = dp(330) })
+
+        root.addView(text("QUICK CHORDS", 17f, accent), params(24))
+        val rows = listOf(listOf("Em", "G", "C", "D"), listOf("Am", "E", "A"))
+        rows.forEach { names ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            names.forEach { name ->
+                val b = button(name) { playNotes(chords[name] ?: emptyList(), 1250) }
+                row.addView(b, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                })
+            }
+            root.addView(row, params(5))
+        }
+        root.addView(text("Tip: string ko fret ke paas tap karo. Chords ek saath bajenge.", 13f, Color.LTGRAY), params(14))
+        root.addView(button("←  BACK HOME") { showHome() }, params(22))
+    }
+
+    private fun showSongPlayer() {
+        val root = page("SONG PLAYER")
+        root.addView(text("Choose an audio file saved on your phone.", 14f, Color.LTGRAY), params(12))
+        root.addView(button("CHOOSE SONG") { chooseSong() }, params(22))
+        root.addView(button("▶  PLAY / PAUSE") { toggleSong() }, params(12))
+        root.addView(button("■  STOP") { stopSong() }, params(12))
+        root.addView(button("←  BACK HOME") { showHome() }, params(24))
     }
 
     private fun chooseSong() {
@@ -121,11 +177,9 @@ class MainActivity : Activity() {
         if (requestCode == 41 && resultCode == RESULT_OK) {
             selectedSong = data?.data
             selectedSong?.let { uri ->
-                try {
-                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: Exception) { }
-                AlertDialog.Builder(this).setMessage("Song selected. Press PLAY / PAUSE to listen.")
-                    .setPositiveButton("OK", null).show()
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                catch (_: Exception) { }
+                Toast.makeText(this, "Song selected. PLAY dabao.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -133,8 +187,7 @@ class MainActivity : Activity() {
     private fun toggleSong() {
         val uri = selectedSong
         if (uri == null) {
-            AlertDialog.Builder(this).setMessage("Please choose a song first.")
-                .setPositiveButton("OK", null).show()
+            Toast.makeText(this, "Pehle CHOOSE SONG dabao.", Toast.LENGTH_SHORT).show()
             return
         }
         try {
@@ -145,56 +198,57 @@ class MainActivity : Activity() {
                     prepare()
                     start()
                 }
-            } else if (player?.isPlaying == true) {
-                player?.pause()
-            } else {
-                player?.start()
-            }
-        } catch (e: Exception) {
-            player?.release()
-            player = null
-            AlertDialog.Builder(this).setMessage("This audio file could not be played on this device.")
-                .setPositiveButton("OK", null).show()
+            } else if (player?.isPlaying == true) player?.pause()
+            else player?.start()
+        } catch (_: Exception) {
+            stopSong()
+            Toast.makeText(this, "Ye audio file play nahi ho payi.", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun stopSong() {
-        player?.let {
-            try { it.stop() } catch (_: Exception) { }
-            it.release()
-        }
+        try { player?.stop() } catch (_: Exception) { }
+        try { player?.release() } catch (_: Exception) { }
         player = null
     }
 
-    private fun playNote(frequency: Double) {
+    private fun playNotes(frequencies: List<Double>, durationMs: Int) {
+        if (frequencies.isEmpty()) return
         stopTone()
         playingTone.set(true)
-        thread(name = "guitar-note") {
+        thread(name = "guitar-audio") {
             val sampleRate = 44100
-            val duration = 650
-            val count = sampleRate * duration / 1000
+            val count = sampleRate * durationMs / 1000
             val samples = ShortArray(count)
+            val peak = frequencies.size.coerceAtLeast(1).toDouble()
             for (i in samples.indices) {
                 val t = i.toDouble() / sampleRate
-                val envelope = (1.0 - i.toDouble() / count).coerceAtLeast(0.0)
-                val wave = sin(2 * PI * frequency * t) +
-                    0.35 * sin(2 * PI * frequency * 2 * t) +
-                    0.16 * sin(2 * PI * frequency * 3 * t)
-                samples[i] = (wave * envelope * 6500).toInt().toShort()
+                val decay = kotlin.math.exp(-3.8 * i.toDouble() / count)
+                var wave = 0.0
+                frequencies.forEach { frequency ->
+                    wave += sin(2 * PI * frequency * t) +
+                        0.48 * sin(2 * PI * frequency * 2.01 * t) +
+                        0.22 * sin(2 * PI * frequency * 3.9 * t) +
+                        0.10 * sin(2 * PI * frequency * 5.4 * t)
+                }
+                samples[i] = ((wave / peak) * decay * 10500).toInt()
+                    .coerceIn(-32768, 32767).toShort()
             }
             try {
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setAudioFormat(AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(samples.size * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC).build()
                 audioTrack = track
                 track.write(samples, 0, samples.size)
                 if (playingTone.get()) track.play()
-                Thread.sleep(duration.toLong())
+                Thread.sleep(durationMs.toLong())
                 track.release()
                 if (audioTrack === track) audioTrack = null
             } catch (_: Exception) { }
@@ -204,7 +258,7 @@ class MainActivity : Activity() {
 
     private fun stopTone() {
         playingTone.set(false)
-        try { audioTrack?.stop(); audioTrack?.release() } catch (_: Exception) { }
+        try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.release() } catch (_: Exception) { }
         audioTrack = null
     }
 
@@ -212,10 +266,10 @@ class MainActivity : Activity() {
         val items = arrayOf("Privacy Policy", "Terms & Conditions", "About Guitar Studio", "Support")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             val message = when (which) {
-                0 -> "Guitar Studio 1.0 plays guitar notes generated on your device and audio files you select. The app does not upload your selected songs or require an account. This initial version does not include analytics or advertising."
-                1 -> "Use only audio files you have permission to play. You are responsible for respecting copyright and applicable laws. Features are provided as-is."
-                2 -> "Guitar Studio – AI Guitar\nVersion 1.0\nManual guitar notes and local audio playback."
-                else -> "For support, contact the app publisher through the store listing."
+                0 -> "Guitar Studio plays notes generated on your device and audio files you select. Your selected songs are not uploaded by this app."
+                1 -> "Use audio files you have permission to play. Features are provided as-is."
+                2 -> "Guitar Studio – AI Guitar\nVersion 1.1\nTouch guitar strings, play chords and listen to local audio."
+                else -> "For support, contact the app publisher through its store listing."
             }
             AlertDialog.Builder(this).setTitle(items[which]).setMessage(message)
                 .setPositiveButton("CLOSE", null).show()
@@ -225,11 +279,76 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         try { if (player?.isPlaying == true) player?.pause() } catch (_: Exception) { }
+        try { videoView?.pause() } catch (_: Exception) { }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try { videoView?.start() } catch (_: Exception) { }
     }
 
     override fun onDestroy() {
         stopTone()
         stopSong()
+        try { videoView?.stopPlayback() } catch (_: Exception) { }
         super.onDestroy()
+    }
+
+    private class GuitarBoard(
+        context: android.content.Context,
+        private val onStringTap: (Int, Int) -> Unit
+    ) : View(context) {
+        private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(91, 55, 34) }
+        private val fretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(205, 211, 218); strokeWidth = 3f
+        }
+        private val stringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(225, 224, 207); strokeWidth = 2.5f
+        }
+        private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(225, 190, 112) }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 30f; textAlign = Paint.Align.CENTER
+        }
+        private val boardRect = RectF()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val left = width * 0.12f
+            val right = width * 0.90f
+            val top = height * 0.12f
+            val bottom = height * 0.88f
+            boardRect.set(left, top, right, bottom)
+            canvas.drawRoundRect(boardRect, 22f, 22f, wood)
+            for (fret in 0..5) {
+                val x = left + (right - left) * fret / 5f
+                canvas.drawLine(x, top, x, bottom, fretPaint)
+            }
+            for (s in 0..5) {
+                val y = top + (bottom - top) * s / 5f
+                stringPaint.strokeWidth = 1.5f + s * 0.45f
+                canvas.drawLine(left, y, right, y, stringPaint)
+            }
+            listOf(1, 3, 5).forEach { fret ->
+                val x = left + (right - left) * (fret - 0.5f) / 5f
+                canvas.drawCircle(x, (top + bottom) / 2f, 7f, markerPaint)
+            }
+            canvas.drawText("TAP A STRING", width / 2f, height * 0.97f, labelPaint.apply { textSize = 25f })
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_UP) {
+                val left = width * 0.12f
+                val right = width * 0.90f
+                val top = height * 0.12f
+                val bottom = height * 0.88f
+                if (event.x in left..right && event.y in top..bottom) {
+                    val stringIndex = (((event.y - top) / (bottom - top)) * 6).toInt().coerceIn(0, 5)
+                    val fret = (((event.x - left) / (right - left)) * 5).toInt().coerceIn(0, 5)
+                    if (event.action == MotionEvent.ACTION_UP) onStringTap(stringIndex, fret)
+                    return true
+                }
+            }
+            return true
+        }
     }
 }
