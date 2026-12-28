@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -15,6 +17,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -32,7 +36,8 @@ import kotlin.math.sin
 class MainActivity : Activity() {
     private var player: MediaPlayer? = null
     private var selectedSong: Uri? = null
-    private var videoView: VideoView? = null
+    private var videoTexture: TextureView? = null
+    private var backgroundPlayer: MediaPlayer? = null
     @Volatile private var audioTrack: AudioTrack? = null
     private val playingTone = AtomicBoolean(false)
 
@@ -83,22 +88,25 @@ class MainActivity : Activity() {
     private fun page(title: String, withVideo: Boolean = false): LinearLayout {
         val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
         if (withVideo) {
-            val video = VideoView(this)
-            videoView = video
-            frame.addView(video, FrameLayout.LayoutParams(-1, -1))
-            video.setOnPreparedListener { media ->
-                media.isLooping = true
-                media.setVolume(0f, 0f)
-                media.start()
+            val texture = TextureView(this)
+            videoTexture = texture
+            texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                    startBackgroundVideo(surface, width, height)
+                }
+                override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                    fitBackgroundVideo(width, height)
+                }
+                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                    releaseBackgroundVideo()
+                    return true
+                }
+                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
             }
-            video.setOnErrorListener { _, _, _ ->
-                Toast.makeText(this, "Background video load nahi hua. Video link access check karna hoga.", Toast.LENGTH_LONG).show()
-                true
-            }
-            try { video.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.home_background}")) } catch (_: Exception) { }
+            frame.addView(texture, FrameLayout.LayoutParams(-1, -1))
         } else {
-            videoView?.stopPlayback()
-            videoView = null
+            releaseBackgroundVideo()
+            videoTexture = null
         }
 
         val shade = View(this).apply { setBackgroundColor(0x99070D18.toInt()) }
@@ -113,6 +121,50 @@ class MainActivity : Activity() {
         setContentView(frame)
         content.addView(text(title, 25f), params(0))
         return content
+    }
+
+    private fun startBackgroundVideo(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        releaseBackgroundVideo()
+        try {
+            val surface = Surface(surfaceTexture)
+            backgroundPlayer = MediaPlayer().apply {
+                setDataSource(this@MainActivity, Uri.parse("android.resource://$packageName/${R.raw.home_background}"))
+                setSurface(surface)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnPreparedListener { media ->
+                    fitBackgroundVideo(width, height, media.videoWidth, media.videoHeight)
+                    media.start()
+                }
+                setOnVideoSizeChangedListener { media, videoWidth, videoHeight ->
+                    fitBackgroundVideo(videoTexture?.width ?: width, videoTexture?.height ?: height, videoWidth, videoHeight)
+                }
+                prepareAsync()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Background video load nahi hua.", Toast.LENGTH_LONG).show()
+            releaseBackgroundVideo()
+        }
+    }
+
+    private fun fitBackgroundVideo(viewWidth: Int, viewHeight: Int, videoWidth: Int? = null, videoHeight: Int? = null) {
+        val player = backgroundPlayer ?: return
+        val vw = videoWidth ?: player.videoWidth
+        val vh = videoHeight ?: player.videoHeight
+        if (viewWidth <= 0 || viewHeight <= 0 || vw <= 0 || vh <= 0) return
+        val scale = maxOf(viewWidth.toFloat() / vw, viewHeight.toFloat() / vh)
+        val scaledWidth = vw * scale
+        val scaledHeight = vh * scale
+        val matrix = Matrix().apply {
+            setScale(scaledWidth / viewWidth, scaledHeight / viewHeight, viewWidth / 2f, viewHeight / 2f)
+        }
+        videoTexture?.setTransform(matrix)
+    }
+
+    private fun releaseBackgroundVideo() {
+        try { backgroundPlayer?.stop() } catch (_: Exception) { }
+        try { backgroundPlayer?.reset(); backgroundPlayer?.release() } catch (_: Exception) { }
+        backgroundPlayer = null
     }
 
     private fun showHome() {
@@ -286,18 +338,18 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         try { if (player?.isPlaying == true) player?.pause() } catch (_: Exception) { }
-        try { videoView?.pause() } catch (_: Exception) { }
+        try { backgroundPlayer?.pause() } catch (_: Exception) { }
     }
 
     override fun onResume() {
         super.onResume()
-        try { videoView?.start() } catch (_: Exception) { }
+        try { if (videoTexture?.isAvailable == true) backgroundPlayer?.start() } catch (_: Exception) { }
     }
 
     override fun onDestroy() {
         stopTone()
         stopSong()
-        try { videoView?.stopPlayback() } catch (_: Exception) { }
+        releaseBackgroundVideo()
         super.onDestroy()
     }
 
