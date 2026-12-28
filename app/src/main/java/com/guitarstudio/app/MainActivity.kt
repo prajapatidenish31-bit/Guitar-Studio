@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private var fretCount = 22
     private var distortionOn = false
     private var echoOn = false
+    private var currentChord = "Em"
     private var metronomeBpm = 100
     private var metronomeRunning = false
     private val metronomeHandler = Handler(Looper.getMainLooper())
@@ -206,57 +207,79 @@ class MainActivity : Activity() {
 
     private fun showGuitar() {
         val root = page("PLAY GUITAR")
-        root.addView(text("22-FRET PLAYING BOARD", 14f, Color.LTGRAY), params(8))
-        val modeButton = button(if (soloMode) "MODE: SOLO" else "MODE: CHORD") { }
-        val scaleButton = button("FRETBOARD: $fretCount FRETS") { }
-        val board = GuitarBoard(this, fretCount) { stringIndex, fret ->
-            if (soloMode) {
-                val frequency = openStrings[stringIndex] * 2.0.pow(fret / 12.0)
-                playNotes(listOf(frequency), 850)
-            } else {
-                val names = listOf("Em", "G", "C", "D", "Am", "E", "A", "Dm", "F", "A7", "G7", "Cmaj7")
-                val name = names[fret % names.size]
-                val notes = chords[name] ?: when (name) {
-                    "Dm" -> listOf(73.42, 110.0, 146.83, 220.0)
-                    "F" -> listOf(87.31, 130.81, 174.61, 220.0, 261.63)
-                    "A7" -> listOf(110.0, 138.59, 164.81, 196.0, 277.18)
-                    "G7" -> listOf(98.0, 123.47, 146.83, 196.0, 246.94, 392.0)
-                    else -> listOf(65.41, 130.81, 164.81, 196.0, 246.94)
-                }
-                playNotes(notes, 1100)
-            }
+        root.addView(text("TOUCH THE STRINGS • PLAY YOUR MUSIC", 13f, accent), params(4))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val modeButton = button(if (soloMode) "SOLO" else "CHORD") {
+            soloMode = !soloMode
         }
         modeButton.setOnClickListener {
             soloMode = !soloMode
-            modeButton.text = if (soloMode) "MODE: SOLO" else "MODE: CHORD"
+            modeButton.text = if (soloMode) "SOLO MODE" else "CHORD MODE"
+            hint.text = if (soloMode) "Tap any string at a fret to play a note." else "Choose a chord, then swipe across all 6 strings to strum."
         }
-        scaleButton.setOnClickListener {
+        controls.addView(modeButton, LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        val soundButton = button(if (electricMode) "ELECTRIC" else "ACOUSTIC") {
+            electricMode = !electricMode
+        }
+        soundButton.setOnClickListener {
+            electricMode = !electricMode
+            soundButton.text = if (electricMode) "ELECTRIC" else "ACOUSTIC"
+        }
+        controls.addView(soundButton, LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        root.addView(controls, params(12))
+
+        val fretButton = button("$fretCount FRETS  ▾") { }
+        root.addView(fretButton, params(7))
+        val board = GuitarBoard(this, fretCount) { stringIndex, fret ->
+            if (soloMode) {
+                val frequency = openStrings[stringIndex] * 2.0.pow(fret / 12.0)
+                playNotes(listOf(frequency), 1050)
+            } else {
+                val chordNotes = chords[currentChord] ?: listOf(82.41, 123.47, 164.81, 196.0, 246.94, 329.63)
+                val note = chordNotes.getOrElse(stringIndex) { openStrings[stringIndex] }
+                val adjusted = note * 2.0.pow(fret / 12.0)
+                playNotes(listOf(adjusted), 900)
+            }
+        }
+        fretButton.setOnClickListener {
             fretCount = if (fretCount == 22) 12 else 22
             board.setFretCount(fretCount)
-            scaleButton.text = "FRETBOARD: $fretCount FRETS"
+            fretButton.text = "$fretCount FRETS  ▾"
         }
-        root.addView(modeButton, params(10))
-        root.addView(scaleButton, params(6))
-        root.addView(board, params(12).apply { height = dp(370) })
+        root.addView(board, params(8).apply { height = dp(410) })
 
-        root.addView(text(if (soloMode) "SOLO MODE: Tap a string and fret." else "CHORD MODE: Tap a fret position to play a chord.", 13f, Color.LTGRAY), params(8))
-        root.addView(text("QUICK CHORDS", 17f, accent), params(18))
-        val rows = listOf(listOf("Em", "G", "C", "D"), listOf("Am", "E", "A"))
-        rows.forEach { names ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
+        val hint = text(
+            if (soloMode) "Tap any string at a fret to play a note." else "Choose a chord, then swipe across all 6 strings to strum.",
+            13f, Color.LTGRAY
+        )
+        root.addView(hint, params(8))
+
+        root.addView(text("CHOOSE A CHORD", 16f, accent), params(16))
+        val chordNames = listOf("Em", "G", "C", "D", "Am", "E", "A", "Dm", "F", "A7", "G7", "Cmaj7")
+        chordNames.chunked(4).forEach { names ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
             names.forEach { name ->
-                val b = button(name) { playNotes(chords[name] ?: emptyList(), 1250) }
-                row.addView(b, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                val chordButton = button(if (currentChord == name) "● $name" else name) {
+                    currentChord = name
+                }
+                chordButton.setOnClickListener {
+                    currentChord = name
+                    // Refresh the selection labels without leaving the playing screen.
+                    showGuitar()
+                }
+                row.addView(chordButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                     setMargins(dp(3), dp(3), dp(3), dp(3))
                 })
             }
-            root.addView(row, params(5))
+            root.addView(row, params(3))
         }
-        root.addView(button("✦  ADVANCED STUDIO") { showAdvancedStudio() }, params(12))
-        root.addView(button("←  BACK HOME") { showHome() }, params(22))
+
+        root.addView(button("MORE SOUND & TUNING OPTIONS") { showAdvancedStudio() }, params(14))
+        root.addView(button("←  BACK HOME") { showHome() }, params(10))
     }
 
     private fun showAdvancedStudio() {
@@ -493,58 +516,104 @@ class MainActivity : Activity() {
             fretCount = count.coerceIn(12, 22)
             invalidate()
         }
-        private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(76, 39, 104) }
+
+        private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(92, 54, 35) }
         private val fretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(255, 190, 62); strokeWidth = 3f
+            color = Color.rgb(224, 202, 170); strokeWidth = 2.5f
         }
-        private val stringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(238, 225, 255); strokeWidth = 2.5f
-        }
+        private val nutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(245, 231, 205); strokeWidth = 7f }
+        private val stringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(250, 236, 211); strokeWidth = 2f }
         private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 190, 62) }
         private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = 30f; textAlign = Paint.Align.CENTER
+            color = Color.WHITE; textSize = 24f; textAlign = Paint.Align.CENTER
         }
-        private val boardRect = RectF()
+        private var lastString = -1
+        private var lastFret = 0
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val left = width * 0.12f
-            val right = width * 0.90f
-            val top = height * 0.12f
+            val left = width * 0.13f
+            val right = width * 0.94f
+            val top = height * 0.10f
             val bottom = height * 0.88f
-            boardRect.set(left, top, right, bottom)
-            canvas.drawRoundRect(boardRect, 22f, 22f, wood)
-            for (fret in 0..fretCount) {
-                val x = left + (right - left) * fret / fretCount.toFloat()
-                fretPaint.strokeWidth = if (fret == 0) 5f else 1.5f
-                canvas.drawLine(x, top, x, bottom, fretPaint)
-            }
+            val neck = RectF(left, top, right, bottom)
+            canvas.drawRoundRect(neck, 16f, 16f, wood)
+
+            // Six guitar strings, from low E to high E.
+            val stringNames = listOf("E", "A", "D", "G", "B", "e")
             for (s in 0..5) {
                 val y = top + (bottom - top) * s / 5f
-                stringPaint.strokeWidth = 1.5f + s * 0.45f
-                canvas.drawLine(left, y, right, y, stringPaint)
+                labelPaint.textSize = 22f
+                canvas.drawText(stringNames[s], width * 0.065f, y + 8f, labelPaint)
+                stringPaint.strokeWidth = 1.4f + s * 0.42f
+                canvas.drawLine(left + 2f, y, right - 2f, y, stringPaint)
             }
+
+            for (fret in 0..fretCount) {
+                val x = left + (right - left) * fret / fretCount.toFloat()
+                if (fret == 0) canvas.drawLine(x, top, x, bottom, nutPaint)
+                else {
+                    fretPaint.strokeWidth = if (fret % 5 == 0) 3f else 1.6f
+                    canvas.drawLine(x, top, x, bottom, fretPaint)
+                }
+                if (fret > 0) {
+                    labelPaint.textSize = 16f
+                    canvas.drawText(fret.toString(), left + (right - left) * (fret - 0.5f) / fretCount.toFloat(),
+                        height * 0.965f, labelPaint)
+                }
+            }
+
             listOf(3, 5, 7, 9, 12, 15, 17, 19, 21).filter { it <= fretCount }.forEach { fret ->
                 val x = left + (right - left) * (fret - 0.5f) / fretCount.toFloat()
-                canvas.drawCircle(x, (top + bottom) / 2f, 5f, markerPaint)
+                if (fret == 12) {
+                    canvas.drawCircle(x, top + (bottom - top) * 0.35f, 5f, markerPaint)
+                    canvas.drawCircle(x, top + (bottom - top) * 0.65f, 5f, markerPaint)
+                } else canvas.drawCircle(x, (top + bottom) / 2f, 5f, markerPaint)
             }
-            canvas.drawText("TAP A STRING", width / 2f, height * 0.97f, labelPaint.apply { textSize = 25f })
+            labelPaint.textSize = 19f
+            canvas.drawText("FRETBOARD  •  $fretCount FRETS", width / 2f, height * 0.045f, labelPaint)
+        }
+
+        private fun playAt(x: Float, y: Float) {
+            val left = width * 0.13f
+            val right = width * 0.94f
+            val top = height * 0.10f
+            val bottom = height * 0.88f
+            if (x !in left..right || y !in top..bottom) return
+            val stringIndex = (((y - top) / (bottom - top)) * 6).toInt().coerceIn(0, 5)
+            val fret = (((x - left) / (right - left)) * fretCount).toInt().coerceIn(0, fretCount)
+            if (stringIndex != lastString || fret != lastFret) {
+                lastString = stringIndex
+                lastFret = fret
+                onStringTap(stringIndex, fret)
+            }
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_UP) {
-                val left = width * 0.12f
-                val right = width * 0.90f
-                val top = height * 0.12f
-                val bottom = height * 0.88f
-                if (event.x in left..right && event.y in top..bottom) {
-                    val stringIndex = (((event.y - top) / (bottom - top)) * 6).toInt().coerceIn(0, 5)
-                    val fret = (((event.x - left) / (right - left)) * fretCount).toInt().coerceIn(0, fretCount)
-                    if (event.action == MotionEvent.ACTION_UP) onStringTap(stringIndex, fret)
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastString = -1
+                    playAt(event.x, event.y)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    // Moving a finger across the strings plays each crossed string (strumming).
+                    playAt(event.x, event.y)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    lastString = -1
+                    performClick()
                     return true
                 }
             }
             return true
         }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
     }
+
 }
