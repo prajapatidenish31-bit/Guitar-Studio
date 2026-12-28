@@ -794,71 +794,125 @@ class MainActivity : Activity() {
             invalidate()
         }
 
-        private val wood = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(92, 54, 35) }
-        private val fretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(224, 202, 170); strokeWidth = 2.5f
+        private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(150, 82, 39)
+            style = Paint.Style.FILL
         }
-        private val nutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(245, 231, 205); strokeWidth = 7f }
-        private val stringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(250, 236, 211); strokeWidth = 2f }
-        private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 190, 62) }
-        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = 24f; textAlign = Paint.Align.CENTER
+        private val bodyEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(238, 177, 91)
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+        }
+        private val neckPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(105, 61, 38) }
+        private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(75, 43, 31) }
+        private val fretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(231, 222, 204)
+            strokeWidth = 2.5f
+        }
+        private val stringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 239, 196)
+            strokeWidth = 2f
+        }
+        private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 205, 111) }
+        private val darkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(39, 19, 16) }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 24f
+            textAlign = Paint.Align.CENTER
         }
         private var lastString = -1
-        private var lastFret = 0
+        private var lastFret = -1
+        private var neckLeft = 0f
+        private var neckRight = 0f
+        private var neckTop = 0f
+        private var neckBottom = 0f
+        private var bodyTop = 0f
+        private var bodyBottom = 0f
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val left = width * 0.13f
-            val right = width * 0.94f
-            val top = height * 0.10f
-            val bottom = height * 0.88f
-            val neck = RectF(left, top, right, bottom)
-            canvas.drawRoundRect(neck, 16f, 16f, wood)
+            val cx = width / 2f
+            neckLeft = width * 0.31f
+            neckRight = width * 0.69f
+            neckTop = height * 0.13f
+            neckBottom = height * 0.70f
+            bodyTop = height * 0.58f
+            bodyBottom = height * 0.97f
 
-            // Six guitar strings, from low E to high E.
-            val stringNames = listOf("E", "A", "D", "G", "B", "e")
-            for (s in 0..5) {
-                val y = top + (bottom - top) * s / 5f
-                labelPaint.textSize = 22f
-                canvas.drawText(stringNames[s], width * 0.065f, y + 8f, labelPaint)
-                stringPaint.strokeWidth = 1.4f + s * 0.42f
-                canvas.drawLine(left + 2f, y, right - 2f, y, stringPaint)
+            // Acoustic guitar body silhouette.
+            val body = android.graphics.Path().apply {
+                moveTo(cx - width * 0.13f, bodyTop)
+                cubicTo(width * 0.08f, height * 0.60f, width * 0.08f, height * 0.76f, cx - width * 0.22f, height * 0.82f)
+                cubicTo(cx - width * 0.27f, height * 0.91f, cx - width * 0.18f, bodyBottom, cx, bodyBottom)
+                cubicTo(cx + width * 0.18f, bodyBottom, cx + width * 0.27f, height * 0.91f, cx + width * 0.22f, height * 0.82f)
+                cubicTo(width * 0.92f, height * 0.76f, width * 0.92f, height * 0.60f, cx + width * 0.13f, bodyTop)
+                close()
+            }
+            canvas.drawPath(body, bodyPaint)
+            canvas.drawPath(body, bodyEdge)
+
+            // Neck, fingerboard and headstock.
+            canvas.drawRoundRect(
+                RectF(neckLeft, neckTop, neckRight, neckBottom),
+                9f, 9f, neckPaint
+            )
+            val head = RectF(width * 0.39f, height * 0.025f, width * 0.61f, height * 0.17f)
+            canvas.drawRoundRect(head, 18f, 18f, headPaint)
+            canvas.drawRoundRect(head, 18f, 18f, bodyEdge)
+
+            // Sound hole and rosette.
+            canvas.drawCircle(cx, height * 0.755f, width * 0.105f, bodyEdge)
+            canvas.drawCircle(cx, height * 0.755f, width * 0.085f, darkPaint)
+            canvas.drawCircle(cx, height * 0.755f, width * 0.071f, detailPaint)
+
+            // Bridge.
+            canvas.drawRoundRect(
+                RectF(width * 0.39f, height * 0.875f, width * 0.61f, height * 0.91f),
+                7f, 7f, darkPaint
+            )
+            canvas.drawLine(width * 0.405f, height * 0.883f, width * 0.595f, height * 0.883f, bodyEdge)
+
+            // Six strings run from the headstock, over the neck and sound hole, to the bridge.
+            val stringXs = (0..5).map { neckLeft + (neckRight - neckLeft) * it / 5f }
+            stringXs.forEachIndexed { index, x ->
+                stringPaint.strokeWidth = 1.5f + index * 0.35f
+                canvas.drawLine(x, height * 0.065f, x, height * 0.895f, stringPaint)
+                val pegY = if (index % 2 == 0) height * 0.075f else height * 0.125f
+                canvas.drawCircle(if (index % 2 == 0) width * 0.365f else width * 0.635f, pegY, 5f, detailPaint)
             }
 
+            // Frets across the neck.
             for (fret in 0..fretCount) {
-                val x = left + (right - left) * fret / fretCount.toFloat()
-                if (fret == 0) canvas.drawLine(x, top, x, bottom, nutPaint)
-                else {
-                    fretPaint.strokeWidth = if (fret % 5 == 0) 3f else 1.6f
-                    canvas.drawLine(x, top, x, bottom, fretPaint)
-                }
-                if (fret > 0) {
-                    labelPaint.textSize = 16f
-                    canvas.drawText(fret.toString(), left + (right - left) * (fret - 0.5f) / fretCount.toFloat(),
-                        height * 0.965f, labelPaint)
+                val y = neckTop + (neckBottom - neckTop) * fret / fretCount.toFloat()
+                fretPaint.strokeWidth = if (fret == 0) 5f else if (fret % 5 == 0) 3f else 1.5f
+                canvas.drawLine(neckLeft, y, neckRight, y, fretPaint)
+                if (fret in listOf(3, 5, 7, 9, 12, 15, 17, 19, 21)) {
+                    val markerY = if (fret == 0) y else neckTop + (neckBottom - neckTop) * (fret - 0.5f) / fretCount
+                    if (fret == 12) {
+                        canvas.drawCircle(cx - width * 0.07f, markerY, 4f, detailPaint)
+                        canvas.drawCircle(cx + width * 0.07f, markerY, 4f, detailPaint)
+                    } else canvas.drawCircle(cx, markerY, 4f, detailPaint)
                 }
             }
 
-            listOf(3, 5, 7, 9, 12, 15, 17, 19, 21).filter { it <= fretCount }.forEach { fret ->
-                val x = left + (right - left) * (fret - 0.5f) / fretCount.toFloat()
-                if (fret == 12) {
-                    canvas.drawCircle(x, top + (bottom - top) * 0.35f, 5f, markerPaint)
-                    canvas.drawCircle(x, top + (bottom - top) * 0.65f, 5f, markerPaint)
-                } else canvas.drawCircle(x, (top + bottom) / 2f, 5f, markerPaint)
+            // String names and instrument label.
+            val names = listOf("E", "A", "D", "G", "B", "e")
+            textPaint.textSize = 18f
+            names.forEachIndexed { index, name ->
+                canvas.drawText(name, stringXs[index], height * 0.045f, textPaint)
             }
-            labelPaint.textSize = 19f
-            canvas.drawText("FRETBOARD  •  $fretCount FRETS", width / 2f, height * 0.045f, labelPaint)
+            textPaint.textSize = 17f
+            canvas.drawText("ACOUSTIC GUITAR  •  $fretCount FRETS", cx, height * 0.985f, textPaint)
         }
 
         private fun playAt(x: Float, y: Float) {
-            val left = width * 0.13f
-            val right = width * 0.94f
-            val top = height * 0.10f
-            val bottom = height * 0.88f
-            if (x !in left..right || y !in top..bottom) return
-            val stringIndex = (((y - top) / (bottom - top)) * 6).toInt().coerceIn(0, 5)
-            val fret = (((x - left) / (right - left)) * fretCount).toInt().coerceIn(0, fretCount)
+            val stringLeft = neckLeft
+            val stringRight = neckRight
+            if (x !in stringLeft..stringRight || y < height * 0.06f || y > height * 0.91f) return
+            val stringIndex = (((x - stringLeft) / (stringRight - stringLeft)) * 6f).toInt().coerceIn(0, 5)
+            val fret = if (y in neckTop..neckBottom) {
+                (((y - neckTop) / (neckBottom - neckTop)) * fretCount).toInt().coerceIn(0, fretCount)
+            } else 0
             if (stringIndex != lastString || fret != lastFret) {
                 lastString = stringIndex
                 lastFret = fret
@@ -874,7 +928,6 @@ class MainActivity : Activity() {
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    // Moving a finger across the strings plays each crossed string (strumming).
                     playAt(event.x, event.y)
                     return true
                 }
