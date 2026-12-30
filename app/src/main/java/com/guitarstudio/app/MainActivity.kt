@@ -401,7 +401,7 @@ class MainActivity : Activity() {
         topBar.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
         val brand = text("GUITAR STUDIO", 19f, accent).apply { setTypeface(null, android.graphics.Typeface.BOLD) }
         topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-remove PRO block        root.addView(topBar, params(0))
+        root.addView(topBar, params(0))
 
         val logo = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_guitar)
