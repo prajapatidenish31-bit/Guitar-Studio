@@ -820,7 +820,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("CLOSE", null).show()
                 "Support" -> AlertDialog.Builder(this)
                     .setTitle("Support")
-                    .setMessage("Support email: [ADD_SUPPORT_EMAIL]")
+                    .setMessage("Support email: prajapatidenish31@gmail.com")
                     .setPositiveButton("CLOSE", null).show()
             }
         }.setNegativeButton("CLOSE", null).show()
