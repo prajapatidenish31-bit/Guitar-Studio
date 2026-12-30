@@ -23,6 +23,9 @@ import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.ump.ConsentInformation
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
 import com.google.android.gms.ads.AdError
 import android.net.Uri
 import android.os.Bundle
@@ -52,8 +55,11 @@ class MainActivity : Activity() {
     private var selectedSong: Uri? = null
     private var videoTexture: TextureView? = null
     private var backgroundPlayer: MediaPlayer? = null
-    private var testInterstitialAd: InterstitialAd? = null
-    private var testAppOpenAd: AppOpenAd? = null
+    private var interstitialAd: InterstitialAd? = null
+    private var appOpenAd: AppOpenAd? = null
+    private lateinit var consentInformation: ConsentInformation
+    private var adsInitialized = false
+    private var privacyOptionsRequired = false
     private var appOpenShown = false
     private var currentScreen = "HOME"
     private var fullScreenAdShowing = false
@@ -94,10 +100,29 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showHome()
-        MobileAds.initialize(this) {
-            loadTestInterstitial()
-            loadTestAppOpen()
-        }
+        consentInformation = UserMessagingPlatform.getConsentInformation(this)
+        val consentParams = ConsentRequestParameters.Builder().build()
+        consentInformation.requestConsentInfoUpdate(
+            this,
+            consentParams,
+            {
+                privacyOptionsRequired =
+                    consentInformation.privacyOptionsRequirementStatus ==
+                    ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) {
+                    privacyOptionsRequired =
+                        consentInformation.privacyOptionsRequirementStatus ==
+                        ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+                    initializeAdsIfAllowed()
+                }
+                // Previously saved consent may already allow ads in this session.
+                initializeAdsIfAllowed()
+            },
+            {
+                // On update failure, only previously valid UMP consent may allow ads.
+                initializeAdsIfAllowed()
+            }
+        )
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -207,31 +232,55 @@ class MainActivity : Activity() {
         backgroundPlayer = null
     }
 
-    // Google-provided demo ad units are used ONLY for development testing.
-    private fun loadTestInterstitial() {
+    private fun initializeAdsIfAllowed() {
+        if (adsInitialized || !consentInformation.canRequestAds()) return
+        adsInitialized = true
+        MobileAds.initialize(this) {
+            runOnUiThread {
+                loadInterstitial()
+                loadAppOpen()
+                if (currentScreen == "HOME" && !isFinishing && !isDestroyed) showHome()
+            }
+        }
+    }
+
+    private fun showAdPrivacyChoices() {
+        if (!privacyOptionsRequired) {
+            Toast.makeText(this, "No additional privacy choices are required right now.", Toast.LENGTH_LONG).show()
+            return
+        }
+        UserMessagingPlatform.showPrivacyOptionsForm(this) {
+            privacyOptionsRequired =
+                consentInformation.privacyOptionsRequirementStatus ==
+                ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+        }
+    }
+
+    private fun loadInterstitial() {
+        if (!adsInitialized || !consentInformation.canRequestAds()) return
         InterstitialAd.load(
             this,
-            "ca-app-pub-3940256099942544/1033173712",
+            "ca-app-pub-8257091892649516/9381033395",
             AdRequest.Builder().build(),
             object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: InterstitialAd) {
-                    testInterstitialAd = ad
+                    interstitialAd = ad
                 }
                 override fun onAdFailedToLoad(error: LoadAdError) {
-                    testInterstitialAd = null
+                    interstitialAd = null
                 }
             }
         )
     }
 
-    private fun openScreenWithTestInterstitial(action: () -> Unit) {
-        val ad = testInterstitialAd
+    private fun openScreenWithInterstitial(action: () -> Unit) {
+        val ad = interstitialAd
         if (ad == null || fullScreenAdShowing) {
             action()
-            if (ad == null) loadTestInterstitial()
+            if (ad == null) loadInterstitial()
             return
         }
-        testInterstitialAd = null
+        interstitialAd = null
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdShowedFullScreenContent() {
                 fullScreenAdShowing = true
@@ -239,26 +288,27 @@ class MainActivity : Activity() {
             override fun onAdDismissedFullScreenContent() {
                 fullScreenAdShowing = false
                 action()
-                loadTestInterstitial()
+                loadInterstitial()
             }
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 fullScreenAdShowing = false
                 action()
-                loadTestInterstitial()
+                loadInterstitial()
             }
         }
         ad.show(this)
     }
 
-    private fun loadTestAppOpen() {
-        if (appOpenShown || testAppOpenAd != null) return
+    private fun loadAppOpen() {
+        if (!adsInitialized || !consentInformation.canRequestAds()) return
+        if (appOpenShown || appOpenAd != null) return
         AppOpenAd.load(
             this,
-            "ca-app-pub-3940256099942544/9257395921",
+            "ca-app-pub-8257091892649516/1770136686",
             AdRequest.Builder().build(),
             object : AppOpenAd.AppOpenAdLoadCallback() {
                 override fun onAdLoaded(ad: AppOpenAd) {
-                    testAppOpenAd = ad
+                    appOpenAd = ad
                     if (!appOpenShown && !isFinishing && !isDestroyed) {
                         appOpenShown = true
                         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
@@ -267,28 +317,29 @@ class MainActivity : Activity() {
                             }
                             override fun onAdDismissedFullScreenContent() {
                                 fullScreenAdShowing = false
-                                testAppOpenAd = null
+                                appOpenAd = null
                             }
                             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                                 fullScreenAdShowing = false
-                                testAppOpenAd = null
+                                appOpenAd = null
                             }
                         }
                         ad.show(this@MainActivity)
                     }
                 }
                 override fun onAdFailedToLoad(error: LoadAdError) {
-                    testAppOpenAd = null
+                    appOpenAd = null
                 }
             }
         )
     }
 
-    private fun addTestBanner(root: LinearLayout) {
-        val label = text("ADVERTISEMENT • TEST", 10f, Color.LTGRAY)
+    private fun addBanner(root: LinearLayout) {
+        if (!adsInitialized || !consentInformation.canRequestAds()) return
+        val label = text("ADVERTISEMENT", 10f, Color.LTGRAY)
         root.addView(label, params(12))
         val banner = AdView(this)
-        banner.adUnitId = "ca-app-pub-3940256099942544/9214589741"
+        banner.adUnitId = "ca-app-pub-8257091892649516/9648626702"
         val horizontalPaddingDp = 44
         val widthDp = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - horizontalPaddingDp)
             .coerceAtLeast(320)
@@ -350,23 +401,7 @@ class MainActivity : Activity() {
         topBar.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
         val brand = text("GUITAR STUDIO", 19f, accent).apply { setTypeface(null, android.graphics.Typeface.BOLD) }
         topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        val pro = TextView(this).apply {
-            text = "★ PRO"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(0xCC21143B.toInt())
-                setStroke(dp(2), accent)
-            }
-            setPadding(dp(10), 0, dp(10), 0)
-            setOnClickListener {
-                Toast.makeText(this@MainActivity, "More features coming soon.", Toast.LENGTH_SHORT).show()
-            }
-        }
-        topBar.addView(pro, LinearLayout.LayoutParams(dp(78), dp(42)))
-        root.addView(topBar, params(0))
+remove PRO block        root.addView(topBar, params(0))
 
         val logo = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_guitar)
@@ -396,7 +431,7 @@ class MainActivity : Activity() {
                 setStroke(dp(3), accent)
             }
             elevation = dp(8).toFloat()
-            setOnClickListener { openScreenWithTestInterstitial { showGuitar() } }
+            setOnClickListener { openScreenWithInterstitial { showGuitar() } }
         }
         root.addView(play, LinearLayout.LayoutParams(-1, dp(76)).apply {
             topMargin = dp(20)
@@ -419,19 +454,14 @@ class MainActivity : Activity() {
 
         addTileRow(
             listOf(
-                Triple("Chord Mode", "♬", { soloMode = false; openScreenWithTestInterstitial { showGuitar() } }),
-                Triple("Solo Mode", "♫", { soloMode = true; openScreenWithTestInterstitial { showGuitar() } }),
-                Triple("Guitar Lessons", "♜", {
-                    AlertDialog.Builder(this).setTitle("Guitar Lessons")
-                        .setMessage("Guitar lessons are being prepared for a future update.")
-                        .setPositiveButton("OK", null).show()
-                })
-            ),
+                Triple("Chord Mode", "♬", { soloMode = false; openScreenWithInterstitial { showGuitar() } }),
+                Triple("Solo Mode", "♫", { soloMode = true; openScreenWithInterstitial { showGuitar() } }),
+remove lesson tile            ),
             intArrayOf(0xFF4010A0.toInt(), 0xFF7418D9.toInt(), 0xFFCA66FF.toInt())
         )
         addTileRow(
             listOf(
-                Triple("Advanced Studio", "🎚", { openScreenWithTestInterstitial { showAdvancedStudio() } }),
+                Triple("Advanced Studio", "🎚", { openScreenWithInterstitial { showAdvancedStudio() } }),
                 Triple("Tuner", "♩", { showAdvancedStudio() }),
                 Triple("Metronome", "⏱", { showAdvancedStudio() })
             ),
@@ -449,7 +479,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(18).toFloat()
                 setStroke(dp(2), 0xFFB64CFF.toInt())
             }
-            setOnClickListener { openScreenWithTestInterstitial { showSongPlayer() } }
+            setOnClickListener { openScreenWithInterstitial { showSongPlayer() } }
         }
         songBanner.addView(text("🎙", 34f, accent), LinearLayout.LayoutParams(dp(54), dp(58)))
         val songText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -489,7 +519,7 @@ class MainActivity : Activity() {
         ).forEach { (label, icon, action) ->
             bottomNav.addView(navItem(label, icon, action), LinearLayout.LayoutParams(0, dp(64), 1f))
         }
-        addTestBanner(root)
+        addBanner(root)
         root.addView(bottomNav, params(16))
         root.addView(text("VERSION 1.1", 10f, 0xFFB9A9D0.toInt()), params(8))
     }
@@ -765,16 +795,34 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        val items = arrayOf("Privacy Policy", "Terms & Conditions", "About Guitar Studio", "Support")
-        AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
-            val message = when (which) {
-                0 -> "Guitar Studio plays notes generated on your device and audio files you select. Your selected songs are not uploaded by this app."
-                1 -> "Use audio files you have permission to play. Features are provided as-is."
-                2 -> "Guitar Studio – AI Guitar\nVersion 1.1\nTouch guitar strings, play chords and listen to local audio."
-                else -> "For support, contact the app publisher through its store listing."
+        val items = mutableListOf("Privacy Policy")
+        if (privacyOptionsRequired) items.add("Ad privacy choices")
+        items.add("Terms & Conditions")
+        items.add("About Guitar Studio")
+        items.add("Support")
+        AlertDialog.Builder(this).setTitle("Settings").setItems(items.toTypedArray()) { _, which ->
+            when (items[which]) {
+                "Privacy Policy" -> {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://prajapatidenish31-bit.github.io/Guitar-Studio/privacy.html")))
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Privacy Policy page could not be opened.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                "Ad privacy choices" -> showAdPrivacyChoices()
+                "Terms & Conditions" -> AlertDialog.Builder(this)
+                    .setTitle("Terms & Conditions")
+                    .setMessage("Use audio files you have permission to play. Guitar Studio plays selected audio locally and does not upload songs.")
+                    .setPositiveButton("CLOSE", null).show()
+                "About Guitar Studio" -> AlertDialog.Builder(this)
+                    .setTitle("About Guitar Studio")
+                    .setMessage("Guitar Studio\\nVersion 1.2\\nPlay synthesized guitar notes, chords and selected local audio.")
+                    .setPositiveButton("CLOSE", null).show()
+                "Support" -> AlertDialog.Builder(this)
+                    .setTitle("Support")
+                    .setMessage("Support email: [ADD_SUPPORT_EMAIL]")
+                    .setPositiveButton("CLOSE", null).show()
             }
-            AlertDialog.Builder(this).setTitle(items[which]).setMessage(message)
-                .setPositiveButton("CLOSE", null).show()
         }.setNegativeButton("CLOSE", null).show()
     }
 
