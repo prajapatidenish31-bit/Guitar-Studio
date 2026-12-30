@@ -456,7 +456,7 @@ class MainActivity : Activity() {
             listOf(
                 Triple("Chord Mode", "♬", { soloMode = false; openScreenWithInterstitial { showGuitar() } }),
                 Triple("Solo Mode", "♫", { soloMode = true; openScreenWithInterstitial { showGuitar() } }),
-remove lesson tile            ),
+            ),
             intArrayOf(0xFF4010A0.toInt(), 0xFF7418D9.toInt(), 0xFFCA66FF.toInt())
         )
         addTileRow(
@@ -816,7 +816,7 @@ remove lesson tile            ),
                     .setPositiveButton("CLOSE", null).show()
                 "About Guitar Studio" -> AlertDialog.Builder(this)
                     .setTitle("About Guitar Studio")
-                    .setMessage("Guitar Studio\\nVersion 1.2\\nPlay synthesized guitar notes, chords and selected local audio.")
+                    .setMessage("Guitar Studio\nVersion 1.2\nPlay synthesized guitar notes, chords and selected local audio.")
                     .setPositiveButton("CLOSE", null).show()
                 "Support" -> AlertDialog.Builder(this)
                     .setTitle("Support")
