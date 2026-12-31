@@ -30,9 +30,9 @@ The key alias is `guitarstudio`; the key password is currently configured to use
 
 ## Required publisher setup
 1. Add the two signing secrets under repository Settings → Secrets and variables → Actions.
-2. Replace `[ADD_SUPPORT_EMAIL]` in the app support screen and `docs/privacy.html` with a monitored support address.
+2. Replace [ADD_SUPPORT_EMAIL] in the app support screen and docs/privacy.html with a monitored support address.
 3. Configure and publish the appropriate privacy messages in the AdMob Privacy & messaging area.
-4. Verify rights for the bundled `home_background.mp4` before distribution.
+4. Verify rights for the bundled home_background.mp4 before distribution.
 5. Confirm the app's actual data practices and complete Uptodown's privacy/data disclosures accurately.
 
 ## Privacy Policy
@@ -40,3 +40,6 @@ Published page: https://prajapatidenish31-bit.github.io/Guitar-Studio/privacy.ht
 
 ## Important
 The Song Player opens an audio document selected by the user through Android's system picker. The current app does not upload selected songs or convert full songs into guitar arrangements.
+
+## Build note
+A fresh Android build is requested after the in-app Privacy Policy update.
